@@ -31,8 +31,9 @@ installed="$(node -p "require('${ROOT_DIR}/node_modules/tailwindcss/package.json
 }
 
 if [ "${1:-}" = "--check" ]; then
-  fresh="$(mktemp -t tailwind).css"
-  trap 'rm -f "${fresh}"' EXIT
+  scratch="$(mktemp -d)"
+  trap 'rm -rf "${scratch}"' EXIT
+  fresh="${scratch}/tailwind.css"
   "${TAILWIND}" -i "${SCRIPT_DIR}/tailwind-input.css" -o "${fresh}" --minify 2>/dev/null
   cmp -s "${fresh}" "${OUTPUT}" || {
     echo "src/assets/tailwind-${TAILWIND_VERSION}.css is stale; run ./scripts/build-css.sh" >&2
