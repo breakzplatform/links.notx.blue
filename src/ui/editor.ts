@@ -562,6 +562,8 @@ export function renderEditor(
     void save()
   })
 
+  let latestEncode: Promise<void> = Promise.resolve()
+
   function scheduleEncode(): void {
     window.clearTimeout(encodeTimer)
     encodeTimer = window.setTimeout(() => void encodeNow(), 160)
@@ -650,7 +652,12 @@ export function renderEditor(
     }
   }
 
-  async function encodeNow(): Promise<void> {
+  function encodeNow(): Promise<void> {
+    latestEncode = encode()
+    return latestEncode
+  }
+
+  async function encode(): Promise<void> {
     if (generation !== editorGeneration) return
     const token = ++encodeToken
     const tab = state.tab
@@ -719,7 +726,16 @@ export function renderEditor(
     sync()
     if (checked.issues.length > 0 || title.issues.length > 0 || !checked.url) return
     if (producesIcon(state.tab)) {
-      await encodeNow()
+      window.clearTimeout(encodeTimer)
+      // An encode started by a later edit makes this one return early, so wait
+      // for the newest one: the uploaded icon must match the final preview.
+      let pending = encodeNow()
+      while (true) {
+        await pending
+        if (generation !== editorGeneration) return
+        if (pending === latestEncode) break
+        pending = latestEncode
+      }
       if (!state.encoded) {
         if (!state.encodeError) state.encodeError = t('chooseImage')
         sync()
