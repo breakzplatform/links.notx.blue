@@ -170,10 +170,15 @@ export async function saveLink(xrpc: Xrpc, input: {
   input.onProgress?.('profile', 'done')
   return ref
 }
-function linkRkey(xrpc: Xrpc, uri: string): string {
+function ownLinkRkey(xrpc: Xrpc, uri: string): string | null {
   const prefix = `at://${xrpc.did}/${LINK_COLLECTION}/`
-  if (!uri.startsWith(prefix) || !uri.slice(prefix.length) || uri.slice(prefix.length).includes('/')) throw new Error('Invalid link record URI')
-  return uri.slice(prefix.length)
+  const rkey = uri.startsWith(prefix) ? uri.slice(prefix.length) : ''
+  return rkey && !rkey.includes('/') ? rkey : null
+}
+function linkRkey(xrpc: Xrpc, uri: string): string {
+  const rkey = ownLinkRkey(xrpc, uri)
+  if (!rkey) throw new Error('Invalid link record URI')
+  return rkey
 }
 export async function restoreLink(xrpc: Xrpc, uri: string): Promise<StrongRef[]> {
   const current = await xrpc.getRecord<LinkRecord>(LINK_COLLECTION, linkRkey(xrpc, uri))
@@ -184,8 +189,11 @@ export async function restoreLink(xrpc: Xrpc, uri: string): Promise<StrongRef[]>
   return updateProfileLinks(xrpc, links => links.some(link => link.uri === uri) ? replaceLink(links, uri, ref) : insertLink(links, ref))
 }
 export async function deleteLink(xrpc: Xrpc, uri: string, cid?: string): Promise<void> {
-  const rkey = linkRkey(xrpc, uri)
+  // Another app can put any reference on the profile; it can still be
+  // dropped there, but only a record in our own collection is deleted.
+  const rkey = ownLinkRkey(xrpc, uri)
   await updateProfileLinks(xrpc, links => removeLink(links, uri))
+  if (!rkey) return
   try {
     await xrpc.deleteRecord(LINK_COLLECTION, rkey, cid === undefined ? undefined : { swapRecord: cid })
   } catch (error) {

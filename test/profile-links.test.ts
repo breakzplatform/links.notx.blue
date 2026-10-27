@@ -1013,15 +1013,24 @@ describe('profile-links: deleteLink and reorderLinks', () => {
     expect(deleteLinkIndex).toBeGreaterThan(putProfileIndex)
   })
 
-  it('deleteLink rejects malformed or wrong-repo AT-URIs', async () => {
-    const { xrpc } = makeFakeXrpc('did:plc:alice')
-    await expect(deleteLink(xrpc, 'at://did:plc:bob/app.bsky.actor.link/123')).rejects.toThrow(
-      'Invalid link record URI',
-    )
-    await expect(deleteLink(xrpc, 'https://example.com')).rejects.toThrow('Invalid link record URI')
-    await expect(deleteLink(xrpc, `at://${xrpc.did}/${LINK_COLLECTION}/`)).rejects.toThrow(
-      'Invalid link record URI',
-    )
+  it('deleteLink only unlinks references outside the own link collection', async () => {
+    const { xrpc, state, calls } = makeFakeXrpc('did:plc:alice')
+    const foreign = [
+      'at://did:plc:bob/app.bsky.actor.link/123',
+      'https://example.com',
+      `at://${xrpc.did}/${LINK_COLLECTION}/`,
+    ]
+    const own = `at://${xrpc.did}/${LINK_COLLECTION}/kept`
+    state.profile = {
+      cid: 'prof1',
+      value: {
+        $type: 'app.bsky.actor.profile',
+        links: [...foreign.map(uri => ({ uri, cid: 'cidForeign' })), { uri: own, cid: 'cidOwn' }],
+      },
+    }
+    for (const uri of foreign) await deleteLink(xrpc, uri)
+    expect(state.profile.value.links).toEqual([{ uri: own, cid: 'cidOwn' }])
+    expect(calls.some(c => c.method === 'deleteRecord')).toBe(false)
   })
 
   it('deleteLink with cid sends swapRecord', async () => {
